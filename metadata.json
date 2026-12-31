@@ -1,0 +1,6 @@
+{
+  "name": "RiftAtlas",
+  "description": "League of Legends: Wild Rift companion featuring a Champion Reference Guide, interactive Item Build Planner with live stat simulation, and 5v5 Team Draft Helper.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

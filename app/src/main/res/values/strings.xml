@@ -1,0 +1,110 @@
+<resources>
+    <string name="app_name">RiftAtlas</string>
+    <string name="app_tagline">Wild Rift Tactical Companion</string>
+
+    <!-- Navigation -->
+    <string name="nav_champions">Champions</string>
+    <string name="nav_builds">Build Forge</string>
+    <string name="nav_draft">Draft Lab</string>
+
+    <!-- Common -->
+    <string name="action_back">Back</string>
+    <string name="action_clear">Clear</string>
+    <string name="action_reset">Reset</string>
+    <string name="action_save">Save</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_close">Close</string>
+    <string name="action_load">Load</string>
+    <string name="action_search">Search</string>
+    <string name="action_favorite">Toggle favorite</string>
+
+    <!-- Champions Screen -->
+    <string name="champions_hero_title">Champion Atlas</string>
+    <string name="champions_hero_subtitle">Abilities, trading combos, matchups, and core builds for every lane</string>
+    <string name="champions_search_hint">Search champions or roles…</string>
+    <string name="champions_filter_all">All Lanes</string>
+    <string name="champions_filter_favorites">Saved</string>
+    <string name="champions_empty_title">No champions matched</string>
+    <string name="champions_empty_subtitle">Try clearing your lane filter or search query.</string>
+    <string name="champions_count_format">%1$d Champions</string>
+
+    <!-- Champion Detail -->
+    <string name="detail_open_in_forge">Customize in Build Forge</string>
+    <string name="detail_abilities_title">Abilities &amp; Skill Order</string>
+    <string name="detail_skill_priority_format">Max Priority: %1$s</string>
+    <string name="detail_combos_title">Core Combos &amp; Lane Tips</string>
+    <string name="detail_matchups_title">Matchups &amp; Synergies</string>
+    <string name="detail_strong_against">Strong Into</string>
+    <string name="detail_weak_against">Countered By</string>
+    <string name="detail_best_synergies">Top Synergies</string>
+    <string name="detail_recommended_build">Meta Core Build</string>
+    <string name="detail_recommended_runes">Keystone &amp; Runes</string>
+    <string name="detail_difficulty_label">Difficulty</string>
+    <string name="detail_damage_label">Damage</string>
+    <string name="detail_range_label">Range</string>
+
+    <!-- Build Forge Screen -->
+    <string name="builds_hero_title">Item Build Forge</string>
+    <string name="builds_hero_subtitle">Simulate full-build stats across levels and save custom item paths</string>
+    <string name="builds_champion_select">Champion Target</string>
+    <string name="builds_level_format">Level %1$d</string>
+    <string name="builds_total_gold_format">%1$d g</string>
+    <string name="builds_load_meta">Meta Build</string>
+    <string name="builds_save_build">Save Build</string>
+    <string name="builds_saved_builds_title">Saved Builds</string>
+    <string name="builds_saved_empty">No saved builds yet. Craft a loadout and tap Save Build.</string>
+    <string name="builds_slot_boots">Boots</string>
+    <string name="builds_slot_item_format">Slot %1$d</string>
+    <string name="builds_stats_title">Simulated Combat Stats</string>
+    <string name="builds_catalog_title">Item Armory</string>
+    <string name="builds_search_hint">Search items or passives…</string>
+    <string name="builds_save_dialog_title">Save Custom Build</string>
+    <string name="builds_save_dialog_hint">Build name (e.g., Anti-Tank Crit)</string>
+    <string name="builds_equip_hint">Tap any item below to equip into the highlighted slot</string>
+
+    <!-- Draft Lab Screen -->
+    <string name="draft_hero_title">Team Draft Lab</string>
+    <string name="draft_hero_subtitle">Plan 5v5 comps, check damage balance, and spot lane counter-picks</string>
+    <string name="draft_ally_side">Blue Side (Your Team)</string>
+    <string name="draft_enemy_side">Red Side (Enemy)</string>
+    <string name="draft_autofill">Sample 5v5</string>
+    <string name="draft_bans_title">Priority Bans</string>
+    <string name="draft_analysis_title">Composition Analysis</string>
+    <string name="draft_damage_split">Damage Profile</string>
+    <string name="draft_metrics_title">Teamfight Readiness</string>
+    <string name="draft_insights_title">Tactical Insights &amp; Counters</string>
+    <string name="draft_recommendations_title">Suggested Picks</string>
+    <string name="draft_empty_analysis">Draft at least one champion on either side to analyze team composition, damage balance, and lane counters.</string>
+    <string name="draft_pick_sheet_title">Draft %1$s — %2$s</string>
+    <string name="draft_ban_sheet_title">Select Ban</string>
+    <string name="draft_pick_empty_slot">Tap to pick</string>
+    <string name="draft_ban_empty_slot">Ban</string>
+
+    <!-- Content Descriptions -->
+    <string name="cd_hero_rift_banner">Arcane MOBA river battlefield artwork</string>
+    <string name="cd_forge_banner">Hextech armory workshop artwork</string>
+    <string name="cd_draft_banner">Tactical holographic battlefield map artwork</string>
+    <string name="cd_favorite_on">Remove from saved champions</string>
+    <string name="cd_favorite_off">Save champion to favorites</string>
+    <string name="cd_saved_builds_sheet">Open saved builds</string>
+    <string name="cd_meta_sync_settings">Meta auto-update settings</string>
+    <string name="cd_sync_now">Sync latest meta now</string>
+
+    <!-- Live Meta Auto-Update -->
+    <string name="meta_sync_title">Live Meta Auto-Update</string>
+    <string name="meta_sync_live_badge">LIVE META</string>
+    <string name="meta_sync_syncing">Syncing live Wild Rift meta…</string>
+    <string name="meta_sync_now">Sync Now</string>
+    <string name="meta_sync_auto_toggle">Auto-update meta on launch</string>
+    <string name="meta_sync_auto_desc">Automatically fetch latest Wild Rift ranked telemetry &amp; adapt recommended builds</string>
+    <string name="meta_sync_interval_title">Auto-Sync Frequency</string>
+    <string name="meta_sync_custom_feed_title">Custom Meta Builds Feed URL (Optional)</string>
+    <string name="meta_sync_custom_feed_hint">https://example.com/wildrift_meta_builds.json</string>
+    <string name="meta_sync_apply_feed">Save &amp; Sync</string>
+    <string name="meta_sync_win_rate_format">WR %1$.1f%%</string>
+    <string name="meta_sync_pick_rate_format">PR %1$.1f%%</string>
+    <string name="meta_sync_ban_rate_format">BR %1$.1f%%</string>
+    <string name="meta_sync_free_rotation">FREE</string>
+    <string name="meta_sync_adapted_tag">Meta-Adapted</string>
+    <string name="meta_sync_source_default">Live Telemetry (CN Ranked + Merged WR)</string>
+</resources>
