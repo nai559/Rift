@@ -18,9 +18,11 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material3.FilterChip
@@ -48,6 +50,7 @@ import com.example.R
 import com.example.model.Champion
 import com.example.model.Lane
 import com.example.model.LiveChampionMeta
+import com.example.model.ReleaseStatus
 import com.example.ui.components.ChampionMonogramBadge
 import com.example.ui.components.DamagePill
 import com.example.ui.components.HeroArtworkBanner
@@ -55,6 +58,13 @@ import com.example.ui.components.LanePill
 import com.example.ui.components.MetaSyncStatusBar
 import com.example.ui.theme.RiftTheme
 import com.example.viewmodel.RiftAtlasUiState
+
+private enum class RosterFilterMode {
+    ALL,
+    UPCOMING,
+    NEW_RELEASES,
+    FAVORITES
+}
 
 @Composable
 fun ChampionsScreen(
@@ -67,30 +77,50 @@ fun ChampionsScreen(
 ) {
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var selectedLaneName by rememberSaveable { mutableStateOf<String?>(null) }
-    var favoritesOnly by rememberSaveable { mutableStateOf(false) }
+    var filterModeName by rememberSaveable { mutableStateOf(RosterFilterMode.ALL.name) }
 
     val selectedLane = remember(selectedLaneName) {
         selectedLaneName?.let { name -> Lane.entries.firstOrNull { it.name == name } }
     }
+    val filterMode = remember(filterModeName) {
+        RosterFilterMode.entries.firstOrNull { it.name == filterModeName } ?: RosterFilterMode.ALL
+    }
 
-    val filteredChampions by remember(uiState.champions, uiState.liveMeta, uiState.favoriteIds, searchQuery, selectedLane, favoritesOnly) {
+    val liveCount = remember(uiState.champions) { uiState.champions.count { !it.isUpcoming } }
+    val upcomingCount = remember(uiState.champions) { uiState.champions.count { it.isUpcoming } }
+
+    val filteredChampions by remember(uiState.champions, uiState.liveMeta, uiState.favoriteIds, searchQuery, selectedLane, filterMode) {
         derivedStateOf {
             uiState.champions
                 .filter { champ ->
                     val matchesLane = selectedLane == null ||
                         champ.primaryLane == selectedLane ||
                         selectedLane in champ.secondaryLanes
-                    val matchesFav = !favoritesOnly || champ.id in uiState.favoriteIds
+                    val matchesMode = when (filterMode) {
+                        RosterFilterMode.ALL -> true
+                        RosterFilterMode.UPCOMING -> champ.isUpcoming
+                        RosterFilterMode.NEW_RELEASES -> champ.releaseStatus == ReleaseStatus.NEW_RELEASE
+                        RosterFilterMode.FAVORITES -> champ.id in uiState.favoriteIds
+                    }
                     val q = searchQuery.trim().lowercase()
                     val matchesQuery = q.isBlank() ||
                         champ.name.lowercase().contains(q) ||
+                        champ.title.lowercase().contains(q) ||
                         champ.roleClass.lowercase().contains(q) ||
-                        champ.primaryLane.displayName.lowercase().contains(q)
-                    matchesLane && matchesFav && matchesQuery
+                        champ.primaryLane.displayName.lowercase().contains(q) ||
+                        (champ.releaseNote?.lowercase()?.contains(q) == true)
+                    matchesLane && matchesMode && matchesQuery
                 }
                 .sortedWith(
-                    compareBy<Champion> { (uiState.liveMeta[it.id]?.tier ?: it.baseTier).sortRank }
+                    compareBy<Champion> {
+                        when (filterMode) {
+                            RosterFilterMode.UPCOMING -> if (it.releaseStatus == ReleaseStatus.UPCOMING_CONFIRMED) 0 else 1
+                            else -> if (it.isUpcoming) 1 else 0
+                        }
+                    }
+                        .thenBy { (uiState.liveMeta[it.id]?.tier ?: it.baseTier).sortRank }
                         .thenByDescending { uiState.liveMeta[it.id]?.winRate ?: 50.0 }
+                        .thenBy { it.name }
                 )
         }
     }
@@ -106,7 +136,7 @@ fun ChampionsScreen(
                 contentDescription = stringResource(R.string.cd_hero_rift_banner),
                 title = stringResource(R.string.champions_hero_title),
                 subtitle = stringResource(R.string.champions_hero_subtitle),
-                badgeText = stringResource(R.string.champions_count_format, uiState.champions.size)
+                badgeText = stringResource(R.string.champions_count_format, liveCount, upcomingCount)
             )
         }
 
@@ -156,22 +186,70 @@ fun ChampionsScreen(
             ) {
                 item(key = "filter_all") {
                     FilterChip(
-                        selected = selectedLane == null && !favoritesOnly,
+                        selected = selectedLane == null && filterMode == RosterFilterMode.ALL,
                         onClick = {
                             selectedLaneName = null
-                            favoritesOnly = false
+                            filterModeName = RosterFilterMode.ALL.name
                         },
                         label = { Text(stringResource(R.string.champions_filter_all)) },
                         modifier = Modifier.testTag("filter_lane_all")
                     )
                 }
-                item(key = "filter_fav") {
+                item(key = "filter_upcoming") {
                     FilterChip(
-                        selected = favoritesOnly,
-                        onClick = { favoritesOnly = !favoritesOnly },
+                        selected = filterMode == RosterFilterMode.UPCOMING,
+                        onClick = {
+                            filterModeName = if (filterMode == RosterFilterMode.UPCOMING) {
+                                RosterFilterMode.ALL.name
+                            } else {
+                                RosterFilterMode.UPCOMING.name
+                            }
+                        },
                         leadingIcon = {
                             Icon(
-                                imageVector = if (favoritesOnly) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
+                                imageVector = Icons.Filled.AutoAwesome,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        label = { Text("${stringResource(R.string.champions_filter_upcoming)} ($upcomingCount)") },
+                        modifier = Modifier.testTag("filter_roster_upcoming")
+                    )
+                }
+                item(key = "filter_new") {
+                    FilterChip(
+                        selected = filterMode == RosterFilterMode.NEW_RELEASES,
+                        onClick = {
+                            filterModeName = if (filterMode == RosterFilterMode.NEW_RELEASES) {
+                                RosterFilterMode.ALL.name
+                            } else {
+                                RosterFilterMode.NEW_RELEASES.name
+                            }
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Filled.NewReleases,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        label = { Text(stringResource(R.string.champions_filter_new)) },
+                        modifier = Modifier.testTag("filter_roster_new")
+                    )
+                }
+                item(key = "filter_fav") {
+                    FilterChip(
+                        selected = filterMode == RosterFilterMode.FAVORITES,
+                        onClick = {
+                            filterModeName = if (filterMode == RosterFilterMode.FAVORITES) {
+                                RosterFilterMode.ALL.name
+                            } else {
+                                RosterFilterMode.FAVORITES.name
+                            }
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = if (filterMode == RosterFilterMode.FAVORITES) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp)
                             )
@@ -254,6 +332,13 @@ private fun ChampionAtlasCard(
     val pickRate = meta?.pickRate ?: 8.0
     val activeVariant = meta?.activeBuildVariant ?: champion.standardBuild
 
+    val cardBorder = when (champion.releaseStatus) {
+        ReleaseStatus.UPCOMING_CONFIRMED -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.65f)
+        ReleaseStatus.UPCOMING_WATCH -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f)
+        ReleaseStatus.NEW_RELEASE -> riftColors.sustain.copy(alpha = 0.45f)
+        ReleaseStatus.LIVE -> MaterialTheme.colorScheme.outlineVariant
+    }
+
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -261,7 +346,7 @@ private fun ChampionAtlasCard(
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        border = BorderStroke(1.dp, cardBorder)
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
@@ -286,9 +371,12 @@ private fun ChampionAtlasCard(
                             text = champion.name,
                             style = MaterialTheme.typography.titleLarge,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
-                        if (meta?.isFreeRotation == true) {
+                        if (champion.releaseStatus != ReleaseStatus.LIVE) {
+                            ReleaseStatusBadge(status = champion.releaseStatus)
+                        } else if (meta?.isFreeRotation == true) {
                             Surface(
                                 shape = RoundedCornerShape(6.dp),
                                 color = riftColors.sustainContainer
@@ -337,27 +425,65 @@ private fun ChampionAtlasCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (champion.isUpcoming) {
                     Text(
-                        text = stringResource(R.string.meta_sync_win_rate_format, winRate),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (winRate >= 51.0) riftColors.sustain else MaterialTheme.colorScheme.onSurface,
-                        fontWeight = FontWeight.Bold
+                        text = "${stringResource(R.string.champions_projected_meta)} · ${champion.releaseNote ?: "Upcoming port"}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.tertiary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(
+                            text = stringResource(R.string.meta_sync_win_rate_format, winRate),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (winRate >= 51.0) riftColors.sustain else MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = stringResource(R.string.meta_sync_pick_rate_format, pickRate),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     Text(
-                        text = stringResource(R.string.meta_sync_pick_rate_format, pickRate),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        text = activeVariant.variantName,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-                Text(
-                    text = activeVariant.variantName,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
             }
         }
+    }
+}
+
+@Composable
+fun ReleaseStatusBadge(
+    status: ReleaseStatus,
+    modifier: Modifier = Modifier
+) {
+    val riftColors = RiftTheme.colors
+    val (bg, fg) = when (status) {
+        ReleaseStatus.UPCOMING_CONFIRMED -> MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.tertiary
+        ReleaseStatus.UPCOMING_WATCH -> MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.secondary
+        ReleaseStatus.NEW_RELEASE -> riftColors.sustainContainer to riftColors.sustain
+        ReleaseStatus.LIVE -> MaterialTheme.colorScheme.surfaceContainerHigh to MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(6.dp),
+        color = bg
+    ) {
+        Text(
+            text = status.badge.uppercase(),
+            style = MaterialTheme.typography.labelSmall,
+            color = fg,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+        )
     }
 }

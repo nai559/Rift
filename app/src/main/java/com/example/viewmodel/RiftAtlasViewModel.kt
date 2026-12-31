@@ -201,7 +201,11 @@ class RiftAtlasViewModel(application: Application) : AndroidViewModel(applicatio
             val result = syncService.fetchLatestMeta(feedUrl)
             result.onSuccess { syncData ->
                 store.persistLiveMetaResult(syncData)
-                applyMetaMapToState(syncData.metaMap, updateActiveBuildIfUnmodified = true)
+                applyMetaMapToState(
+                    champions = syncData.champions,
+                    metaMap = syncData.metaMap,
+                    updateActiveBuildIfUnmodified = true
+                )
                 _uiState.update { current ->
                     current.copy(
                         metaSync = current.metaSync.copy(
@@ -213,7 +217,8 @@ class RiftAtlasViewModel(application: Application) : AndroidViewModel(applicatio
                             lastError = null
                         ),
                         snackbarMessage = if (userInitiated) {
-                            "Updated ${syncData.updatedCount} champions from ${syncData.sourceLabel}"
+                            val extra = if (syncData.discoveredCount > 0) " (+${syncData.discoveredCount} new)" else ""
+                            "Updated ${syncData.updatedCount} champions$extra from ${syncData.sourceLabel}"
                         } else {
                             null
                         }
@@ -264,7 +269,8 @@ class RiftAtlasViewModel(application: Application) : AndroidViewModel(applicatio
 
     private fun applyMetaMapToState(
         metaMap: Map<String, LiveChampionMeta>,
-        updateActiveBuildIfUnmodified: Boolean
+        updateActiveBuildIfUnmodified: Boolean,
+        champions: List<Champion> = ChampionCatalog.allChampions
     ) {
         _uiState.update { current ->
             val updatedDraftAnalysis = DraftAnalyzer.analyze(current.draftState, metaMap)
@@ -273,6 +279,7 @@ class RiftAtlasViewModel(application: Application) : AndroidViewModel(applicatio
                 if (variant != null) {
                     val paddedItems = List(5) { idx -> variant.coreItemIds.getOrNull(idx) }
                     return@update current.copy(
+                        champions = champions,
                         liveMeta = metaMap,
                         draftAnalysis = updatedDraftAnalysis,
                         equippedBootId = variant.bootItemId,
@@ -282,6 +289,7 @@ class RiftAtlasViewModel(application: Application) : AndroidViewModel(applicatio
                 }
             }
             current.copy(
+                champions = champions,
                 liveMeta = metaMap,
                 draftAnalysis = updatedDraftAnalysis
             )

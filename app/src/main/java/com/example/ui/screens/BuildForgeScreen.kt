@@ -442,53 +442,95 @@ fun BuildForgeScreen(
 
     // Champion Picker Sheet
     if (showChampionSheet) {
+        var champSearch by remember { mutableStateOf("") }
+        val filteredChamps = remember(uiState.champions, champSearch) {
+            val q = champSearch.trim().lowercase()
+            if (q.isBlank()) uiState.champions
+            else uiState.champions.filter {
+                it.name.lowercase().contains(q) ||
+                    it.primaryLane.displayName.lowercase().contains(q) ||
+                    it.roleClass.lowercase().contains(q) ||
+                    it.releaseStatus.badge.lowercase().contains(q)
+            }
+        }
         ModalBottomSheet(
             onDismissRequest = { showChampionSheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = MaterialTheme.colorScheme.surface
         ) {
-            LazyColumn(
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.height(460.dp)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(520.dp)
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                item {
-                    Text(
-                        text = stringResource(R.string.builds_champion_select),
-                        style = MaterialTheme.typography.headlineSmall,
-                        modifier = Modifier.padding(bottom = 8.dp)
-                    )
-                }
-                items(uiState.champions, key = { it.id }) { champ ->
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (champ.id == uiState.buildChampionId) MaterialTheme.colorScheme.primaryContainer
-                        else MaterialTheme.colorScheme.surfaceVariant,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("pick_build_champ_${champ.id}")
-                            .clickable {
-                                onSelectChampion(champ.id)
-                                showChampionSheet = false
+                Text(
+                    text = stringResource(R.string.builds_champion_select),
+                    style = MaterialTheme.typography.headlineSmall
+                )
+                OutlinedTextField(
+                    value = champSearch,
+                    onValueChange = { champSearch = it },
+                    placeholder = { Text(stringResource(R.string.picker_search_hint)) },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (champSearch.isNotEmpty()) {
+                            IconButton(onClick = { champSearch = "" }) {
+                                Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.action_clear))
                             }
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("build_champ_picker_search")
+                )
+                LazyColumn(
+                    contentPadding = PaddingValues(bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    items(filteredChamps, key = { it.id }) { champ ->
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (champ.id == uiState.buildChampionId) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.surfaceVariant,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("pick_build_champ_${champ.id}")
+                                .clickable {
+                                    onSelectChampion(champ.id)
+                                    showChampionSheet = false
+                                }
                         ) {
-                            ChampionMonogramBadge(
-                                champion = champ,
-                                tier = uiState.liveMeta[champ.id]?.tier ?: champ.baseTier,
-                                size = 44.dp
-                            )
-                            Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(champ.name, style = MaterialTheme.typography.titleMedium)
-                                Text(
-                                    "${champ.primaryLane.displayName} · ${champ.roleClass}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                ChampionMonogramBadge(
+                                    champion = champ,
+                                    tier = uiState.liveMeta[champ.id]?.tier ?: champ.baseTier,
+                                    size = 44.dp
                                 )
+                                Spacer(Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(champ.name, style = MaterialTheme.typography.titleMedium)
+                                        if (champ.releaseStatus != com.example.model.ReleaseStatus.LIVE) {
+                                            ReleaseStatusBadge(status = champ.releaseStatus)
+                                        }
+                                    }
+                                    Text(
+                                        "${champ.primaryLane.displayName} · ${champ.roleClass}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         }
                     }

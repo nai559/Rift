@@ -25,8 +25,10 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material.icons.filled.Warning
@@ -37,6 +39,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -339,87 +342,130 @@ fun DraftLabScreen(
             }
         }
 
+        var pickerSearch by remember(target) { mutableStateOf("") }
+        val filteredRanked = remember(rankedList, pickerSearch) {
+            val q = pickerSearch.trim().lowercase()
+            if (q.isBlank()) rankedList
+            else rankedList.filter { (champ, _) ->
+                champ.name.lowercase().contains(q) ||
+                    champ.primaryLane.displayName.lowercase().contains(q) ||
+                    champ.roleClass.lowercase().contains(q) ||
+                    champ.releaseStatus.badge.lowercase().contains(q)
+            }
+        }
+
         ModalBottomSheet(
             onDismissRequest = { activePicker = null },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = MaterialTheme.colorScheme.surface
         ) {
-            LazyColumn(
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.height(480.dp)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(520.dp)
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                item {
-                    Text(
-                        text = sheetTitle,
-                        style = MaterialTheme.typography.headlineSmall,
-                        modifier = Modifier.padding(bottom = 8.dp)
-                    )
-                }
-                items(rankedList, key = { it.first.id }) { (champ, badge) ->
-                    val isTaken = champ.id in unavailable
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (isTaken) MaterialTheme.colorScheme.surfaceContainerLowest
-                        else MaterialTheme.colorScheme.surfaceVariant,
-                        border = BorderStroke(
-                            1.dp,
-                            if (badge?.startsWith("Counters") == true && !isTaken) riftColors.sustain
-                            else MaterialTheme.colorScheme.outlineVariant
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("draft_picker_item_${champ.id}")
-                            .clickable(enabled = !isTaken) {
-                                when (target) {
-                                    is DraftPickerTarget.Pick -> onSetPick(target.side, target.lane, champ.id)
-                                    is DraftPickerTarget.Ban -> onAddBan(target.side, champ.id)
+                Text(
+                    text = sheetTitle,
+                    style = MaterialTheme.typography.headlineSmall
+                )
+                OutlinedTextField(
+                    value = pickerSearch,
+                    onValueChange = { pickerSearch = it },
+                    placeholder = { Text(stringResource(R.string.picker_search_hint)) },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (pickerSearch.isNotEmpty()) {
+                            IconButton(onClick = { pickerSearch = "" }) {
+                                Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.action_clear))
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("draft_picker_search")
+                )
+                LazyColumn(
+                    contentPadding = PaddingValues(bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    items(filteredRanked, key = { it.first.id }) { (champ, badge) ->
+                        val isTaken = champ.id in unavailable
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (isTaken) MaterialTheme.colorScheme.surfaceContainerLowest
+                            else MaterialTheme.colorScheme.surfaceVariant,
+                            border = BorderStroke(
+                                1.dp,
+                                if (badge?.startsWith("Counters") == true && !isTaken) riftColors.sustain
+                                else MaterialTheme.colorScheme.outlineVariant
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("draft_picker_item_${champ.id}")
+                                .clickable(enabled = !isTaken) {
+                                    when (target) {
+                                        is DraftPickerTarget.Pick -> onSetPick(target.side, target.lane, champ.id)
+                                        is DraftPickerTarget.Ban -> onAddBan(target.side, champ.id)
+                                    }
+                                    activePicker = null
                                 }
-                                activePicker = null
-                            }
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            ChampionMonogramBadge(
-                                champion = champ,
-                                tier = uiState.liveMeta[champ.id]?.tier ?: champ.baseTier,
-                                size = 44.dp
-                            )
-                            Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = champ.name,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = if (isTaken) MaterialTheme.colorScheme.onSurfaceVariant
-                                    else MaterialTheme.colorScheme.onSurface
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                ChampionMonogramBadge(
+                                    champion = champ,
+                                    tier = uiState.liveMeta[champ.id]?.tier ?: champ.baseTier,
+                                    size = 44.dp
                                 )
-                                Text(
-                                    text = "${champ.primaryLane.displayName} · ${champ.damageType.label}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            if (isTaken) {
-                                Text(
-                                    text = "Drafted",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            } else if (badge != null) {
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = if (badge.startsWith("Counters")) riftColors.sustainContainer
-                                    else MaterialTheme.colorScheme.secondaryContainer
-                                ) {
+                                Spacer(Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = champ.name,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = if (isTaken) MaterialTheme.colorScheme.onSurfaceVariant
+                                            else MaterialTheme.colorScheme.onSurface
+                                        )
+                                        if (champ.releaseStatus != com.example.model.ReleaseStatus.LIVE) {
+                                            ReleaseStatusBadge(status = champ.releaseStatus)
+                                        }
+                                    }
                                     Text(
-                                        text = badge,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (badge.startsWith("Counters")) riftColors.sustain
-                                        else MaterialTheme.colorScheme.onSecondaryContainer,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        text = "${champ.primaryLane.displayName} · ${champ.damageType.label}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
+                                }
+                                if (isTaken) {
+                                    Text(
+                                        text = "Drafted",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                } else if (badge != null) {
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = if (badge.startsWith("Counters")) riftColors.sustainContainer
+                                        else MaterialTheme.colorScheme.secondaryContainer
+                                    ) {
+                                        Text(
+                                            text = badge,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (badge.startsWith("Counters")) riftColors.sustain
+                                            else MaterialTheme.colorScheme.onSecondaryContainer,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        )
+                                    }
                                 }
                             }
                         }

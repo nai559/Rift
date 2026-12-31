@@ -21,12 +21,16 @@
     <!-- Champions Screen -->
     <string name="champions_hero_title">Champion Atlas</string>
     <string name="champions_hero_subtitle">Abilities, trading combos, matchups, and core builds for every lane</string>
-    <string name="champions_search_hint">Search champions or roles…</string>
-    <string name="champions_filter_all">All Lanes</string>
+    <string name="champions_search_hint">Search all 160+ champions or roles…</string>
+    <string name="champions_filter_all">All</string>
+    <string name="champions_filter_upcoming">Upcoming</string>
+    <string name="champions_filter_new">New 7.3</string>
     <string name="champions_filter_favorites">Saved</string>
     <string name="champions_empty_title">No champions matched</string>
     <string name="champions_empty_subtitle">Try clearing your lane filter or search query.</string>
-    <string name="champions_count_format">%1$d Champions</string>
+    <string name="champions_count_format">%1$d Live · %2$d Upcoming</string>
+    <string name="champions_projected_meta">Projected Meta</string>
+    <string name="picker_search_hint">Filter champions by name or lane…</string>
 
     <!-- Champion Detail -->
     <string name="detail_open_in_forge">Customize in Build Forge</string>

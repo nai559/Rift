@@ -195,7 +195,8 @@ object DraftAnalyzer {
         val candidates = mutableListOf<DraftPickSuggestion>()
         openLanes.forEach { lane ->
             val enemyLaner = ChampionCatalog.findById(draft.enemyPicks[lane])
-            val lanePool = ChampionCatalog.championsForLane(lane).filter { it.id !in unavailable }
+            val lanePool = ChampionCatalog.championsForLane(lane, includeUpcoming = false)
+                .filter { it.id !in unavailable }
 
             lanePool.forEach { champ ->
                 var score = 50

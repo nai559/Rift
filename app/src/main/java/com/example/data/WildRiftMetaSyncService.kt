@@ -1,8 +1,11 @@
 package com.example.data
 
+import com.example.model.Champion
 import com.example.model.ChampionBuildVariant
 import com.example.model.ChampionTier
+import com.example.model.Lane
 import com.example.model.LiveChampionMeta
+import com.example.model.ReleaseStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -12,8 +15,10 @@ import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
 data class LiveMetaSyncResult(
+    val champions: List<Champion>,
     val metaMap: Map<String, LiveChampionMeta>,
     val updatedCount: Int,
+    val discoveredCount: Int,
     val sourceLabel: String,
     val patchLabel: String,
     val syncedEpochMs: Long
@@ -39,7 +44,7 @@ class WildRiftMetaSyncService {
                 val nowMs = System.currentTimeMillis()
                 val customTrimmed = customFeedUrl.trim()
 
-                // 1. If user provided a custom meta builds JSON URL, prioritize it first
+                // 1. Prioritize custom user-provided JSON meta builds feed if configured
                 if (customTrimmed.startsWith("https://") || customTrimmed.startsWith("http://")) {
                     val customBody = executeGet(customTrimmed)
                     val customParsed = parseCustomMetaFeed(customBody, nowMs)
@@ -48,21 +53,32 @@ class WildRiftMetaSyncService {
                     }
                 }
 
-                // 2. Fetch live Merged Wild Rift Champion Data (maps hero_id -> champion apiId + free rotation)
+                // 2. Fetch live Merged Wild Rift Champion Data (all champions, hero_id, is_wr, is_free)
                 val heroIdToChampId = mutableMapOf<String, String>()
                 val freeRotationIds = mutableSetOf<String>()
+                val discoveredOrPromoted = mutableListOf<Champion>()
                 var mergedOk = false
 
                 runCatching {
                     val mergedBody = executeGet(MERGED_CHAMPS_URL)
-                    parseMergedChampionData(mergedBody, heroIdToChampId, freeRotationIds)
+                    parseMergedChampionData(
+                        rawJson = mergedBody,
+                        heroIdToChampId = heroIdToChampId,
+                        freeRotationIds = freeRotationIds,
+                        discoveredOrPromoted = discoveredOrPromoted
+                    )
+                    if (discoveredOrPromoted.isNotEmpty()) {
+                        ChampionCatalog.registerDynamicChampions(discoveredOrPromoted)
+                    }
                     mergedOk = heroIdToChampId.isNotEmpty()
                 }
 
-                // 3. Fetch live Wild Rift Ranked Telemetry (win rate, pick rate, ban rate, strength by lane)
+                val fullRoster = ChampionCatalog.allChampions
+
+                // 3. Fetch live Wild Rift Ranked Telemetry (win rate, pick rate, ban rate, strength)
                 val liveStatsByHeroId = mutableMapOf<String, LiveHeroRankTelemetry>()
                 var rankedOk = false
-                var detectedDateLabel = "Live Ranked Meta"
+                var detectedDateLabel = "Wild Rift Live Meta"
 
                 runCatching {
                     val rankedBody = executeGet(CN_RANKED_STATS_URL)
@@ -74,15 +90,15 @@ class WildRiftMetaSyncService {
                     error("Unable to reach live Wild Rift meta endpoints. Check internet connection.")
                 }
 
-                // 4. Analyze macro meta trends from live telemetry to auto-adapt builds!
+                // 4. Analyze macro meta trends across the full live roster
                 val tankHeavyMeta = detectTankHeavyMeta(heroIdToChampId, liveStatsByHeroId)
                 val burstHeavyMeta = detectBurstHeavyMeta(heroIdToChampId, liveStatsByHeroId)
 
-                val baseline = ChampionCatalog.defaultMetaMap()
+                val baseline = ChampionCatalog.defaultMetaMap(fullRoster)
                 val updatedMap = mutableMapOf<String, LiveChampionMeta>()
                 var updatedCount = 0
 
-                ChampionCatalog.allChampions.forEach { champ ->
+                fullRoster.forEach { champ ->
                     val defaultEntry = baseline[champ.id]!!
                     val matchedHeroId = heroIdToChampId.entries
                         .firstOrNull { it.value == champ.id }
@@ -90,7 +106,7 @@ class WildRiftMetaSyncService {
                     val telemetry = matchedHeroId?.let { liveStatsByHeroId[it] }
                     val isFree = champ.id in freeRotationIds
 
-                    if (telemetry != null) {
+                    if (telemetry != null && !champ.isUpcoming) {
                         updatedCount++
                         val computedTier = computeLiveTier(telemetry.strength, telemetry.winRate, telemetry.banRate)
                         val (adaptedBuild, shiftReason) = selectAdaptedBuild(
@@ -109,6 +125,18 @@ class WildRiftMetaSyncService {
                             activeBuildVariant = adaptedBuild,
                             metaShiftReason = shiftReason
                         )
+                    } else if (champ.isUpcoming) {
+                        // Dynamically adapt upcoming projected builds to current live meta trends
+                        val (projectedBuild, shiftReason) = selectAdaptedBuild(
+                            champion = champ,
+                            winRate = defaultEntry.winRate,
+                            tankHeavyMeta = tankHeavyMeta,
+                            burstHeavyMeta = burstHeavyMeta
+                        )
+                        updatedMap[champ.id] = defaultEntry.copy(
+                            activeBuildVariant = projectedBuild,
+                            metaShiftReason = "Projected for current live meta · ${shiftReason ?: "Standard core"}"
+                        )
                     } else {
                         if (isFree) updatedCount++
                         updatedMap[champ.id] = defaultEntry.copy(isFreeRotation = isFree)
@@ -116,14 +144,16 @@ class WildRiftMetaSyncService {
                 }
 
                 val sourceDesc = when {
-                    mergedOk && rankedOk -> "Live CN Ranked + Merged WR"
+                    mergedOk && rankedOk -> "Live CN Ranked + Full WR Roster"
                     rankedOk -> "Live Wild Rift Ranked Telemetry"
                     else -> "Live Merged WR Champion Feed"
                 }
 
                 LiveMetaSyncResult(
+                    champions = fullRoster,
                     metaMap = updatedMap,
-                    updatedCount = updatedCount.coerceAtLeast(if (mergedOk) ChampionCatalog.allChampions.size else 0),
+                    updatedCount = updatedCount.coerceAtLeast(if (mergedOk) fullRoster.count { !it.isUpcoming } else 0),
+                    discoveredCount = discoveredOrPromoted.size,
                     sourceLabel = sourceDesc,
                     patchLabel = detectedDateLabel,
                     syncedEpochMs = nowMs
@@ -148,7 +178,8 @@ class WildRiftMetaSyncService {
     private fun parseMergedChampionData(
         rawJson: String,
         heroIdToChampId: MutableMap<String, String>,
-        freeRotationIds: MutableSet<String>
+        freeRotationIds: MutableSet<String>,
+        discoveredOrPromoted: MutableList<Champion>
     ) {
         val trimmed = rawJson.trim()
         val entries = mutableListOf<JSONObject>()
@@ -168,22 +199,79 @@ class WildRiftMetaSyncService {
         }
 
         entries.forEach { obj ->
-            val apiId = obj.optString("id", "").ifBlank { obj.optString("name", "") }
-            val matchedChamp = ChampionCatalog.byApiIdLower[apiId.lowercase()]
-                ?: ChampionCatalog.allChampions.firstOrNull {
-                    it.name.equals(obj.optString("name", ""), ignoreCase = true)
+            val apiId = obj.optString("id", "").ifBlank { obj.optString("name", "") }.trim()
+            val name = obj.optString("name", apiId).trim()
+            if (name.isBlank()) return@forEach
+
+            val isWr = obj.optBoolean("is_wr", false)
+            val heroId = obj.optString("hero_id", "")
+                .ifBlank { obj.optInt("hero_id", -1).takeIf { it > 0 }?.toString().orEmpty() }
+            val existing = ChampionCatalog.findByApiIdOrName(apiId, name)
+
+            val resolvedChamp = when {
+                existing != null && existing.isUpcoming && isWr -> {
+                    // Automatically promote an upcoming champion to Live when detected in the feed!
+                    val promoted = existing.copy(
+                        releaseStatus = ReleaseStatus.NEW_RELEASE,
+                        releaseNote = "Now Live — Auto-promoted from Wild Rift live roster"
+                    )
+                    discoveredOrPromoted += promoted
+                    promoted
                 }
-            if (matchedChamp != null) {
-                val heroId = obj.optString("hero_id", "")
-                    .ifBlank { obj.optInt("hero_id", -1).takeIf { it > 0 }?.toString().orEmpty() }
-                if (heroId.isNotBlank()) {
-                    heroIdToChampId[heroId] = matchedChamp.id
-                }
-                if (obj.optBoolean("is_free", false)) {
-                    freeRotationIds += matchedChamp.id
+                existing != null -> existing
+                else -> {
+                    // Dynamically ingest any brand-new released or PC-upcoming champion from the feed
+                    val lanes = buildList {
+                        if (obj.optBoolean("is_top", false)) add(Lane.BARON)
+                        if (obj.optBoolean("is_jg", false)) add(Lane.JUNGLE)
+                        if (obj.optBoolean("is_mid", false)) add(Lane.MID)
+                        if (obj.optBoolean("is_ad", false)) add(Lane.DRAGON)
+                        if (obj.optBoolean("is_sup", false)) add(Lane.SUPPORT)
+                    }
+                    val primary = lanes.firstOrNull() ?: inferDefaultLane(
+                        isMarksman = obj.optBoolean("is_marksman", false),
+                        isSupport = obj.optBoolean("is_support", false),
+                        isMage = obj.optBoolean("is_mage", false),
+                        isAssassin = obj.optBoolean("is_assassin", false)
+                    )
+                    val discovered = ChampionBlueprintFactory.fromLiveFeed(
+                        apiId = apiId,
+                        name = name,
+                        title = obj.optString("title", ""),
+                        primaryLane = primary,
+                        secondaryLanes = lanes.drop(1),
+                        isMage = obj.optBoolean("is_mage", false),
+                        isAssassin = obj.optBoolean("is_assassin", false),
+                        isMarksman = obj.optBoolean("is_marksman", false),
+                        isSupport = obj.optBoolean("is_support", false),
+                        isTank = obj.optBoolean("is_tank", false),
+                        difficulty = obj.optInt("difficult", 2),
+                        isReleasedInWr = isWr
+                    )
+                    discoveredOrPromoted += discovered
+                    discovered
                 }
             }
+
+            if (heroId.isNotBlank()) {
+                heroIdToChampId[heroId] = resolvedChamp.id
+            }
+            if (obj.optBoolean("is_free", false)) {
+                freeRotationIds += resolvedChamp.id
+            }
         }
+    }
+
+    private fun inferDefaultLane(
+        isMarksman: Boolean,
+        isSupport: Boolean,
+        isMage: Boolean,
+        isAssassin: Boolean
+    ): Lane = when {
+        isMarksman -> Lane.DRAGON
+        isSupport -> Lane.SUPPORT
+        isMage || isAssassin -> Lane.MID
+        else -> Lane.BARON
     }
 
     private data class LiveHeroRankTelemetry(
@@ -202,8 +290,6 @@ class WildRiftMetaSyncService {
         val dataObj = root.optJSONObject("data") ?: return "Wild Rift Live Meta"
         var latestDate = "Wild Rift Live Meta"
 
-        // Typical structure: data -> { "1": { "1": [...], "2": [...] } } (tier -> lane -> list)
-        // Prefer Diamond+/Master+ tier bucket (key "2" or "3" or first available)
         val preferredTierKeys = listOf("3", "2", "1", "4", "0")
         val tierBucket = preferredTierKeys.firstNotNullOfOrNull { dataObj.optJSONObject(it) }
             ?: run {
@@ -237,7 +323,6 @@ class WildRiftMetaSyncService {
                     ?: item.optDouble("strength", 50.0)
 
                 val existing = outMap[heroId]
-                // Keep highest pick-rate lane entry for each champion
                 if (existing == null || pr > existing.pickRate) {
                     outMap[heroId] = LiveHeroRankTelemetry(
                         heroId = heroId,
@@ -273,7 +358,7 @@ class WildRiftMetaSyncService {
         heroIdToChampId: Map<String, String>,
         telemetry: Map<String, LiveHeroRankTelemetry>
     ): Boolean {
-        val tankIds = setOf("darius", "garen", "braum", "thresh", "vi")
+        val tankIds = setOf("darius", "garen", "braum", "thresh", "ornn", "malphite", "maokai", "chogath", "poppy", "skarner")
         val tankRates = heroIdToChampId.entries
             .filter { it.value in tankIds }
             .mapNotNull { telemetry[it.key]?.winRate }
@@ -284,7 +369,7 @@ class WildRiftMetaSyncService {
         heroIdToChampId: Map<String, String>,
         telemetry: Map<String, LiveHeroRankTelemetry>
     ): Boolean {
-        val assassinIds = setOf("evelynn", "khazix", "zed", "ahri", "lee_sin")
+        val assassinIds = setOf("evelynn", "khazix", "zed", "ahri", "lee_sin", "akali", "talon", "kayn", "nocturne", "sylas")
         val assassinBans = heroIdToChampId.entries
             .filter { it.value in assassinIds }
             .mapNotNull { telemetry[it.key]?.banRate }
@@ -302,7 +387,7 @@ class WildRiftMetaSyncService {
     }
 
     private fun selectAdaptedBuild(
-        champion: com.example.model.Champion,
+        champion: Champion,
         winRate: Double,
         tankHeavyMeta: Boolean,
         burstHeavyMeta: Boolean
@@ -323,15 +408,12 @@ class WildRiftMetaSyncService {
         }
     }
 
-    /**
-     * Parses an optional user-hosted JSON meta builds feed:
-     * { "patch": "6.x", "builds": { "ahri": { "variantName": "...", "bootItemId": "...", "coreItemIds": [...], "winRate": 52.4, "pickRate": 12.1, "banRate": 8.0, "tier": "S+" } } }
-     */
     private fun parseCustomMetaFeed(rawJson: String, nowMs: Long): LiveMetaSyncResult? {
         val root = runCatching { JSONObject(rawJson) }.getOrNull() ?: return null
         val buildsObj = root.optJSONObject("builds") ?: return null
         val patch = root.optString("patch", "Custom Meta Feed")
-        val baseline = ChampionCatalog.defaultMetaMap().toMutableMap()
+        val fullRoster = ChampionCatalog.allChampions
+        val baseline = ChampionCatalog.defaultMetaMap(fullRoster).toMutableMap()
         var updatedCount = 0
 
         val keys = buildsObj.keys()
@@ -374,8 +456,10 @@ class WildRiftMetaSyncService {
         }
 
         return LiveMetaSyncResult(
+            champions = fullRoster,
             metaMap = baseline,
             updatedCount = updatedCount,
+            discoveredCount = 0,
             sourceLabel = "Custom Meta Feed",
             patchLabel = patch,
             syncedEpochMs = nowMs

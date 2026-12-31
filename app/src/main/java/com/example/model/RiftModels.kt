@@ -108,6 +108,13 @@ data class ChampionBuildVariant(
     val spells: List<String>
 )
 
+enum class ReleaseStatus(val badge: String) {
+    LIVE("Live"),
+    NEW_RELEASE("New 7.3"),
+    UPCOMING_CONFIRMED("Patch 8.0"),
+    UPCOMING_WATCH("Upcoming")
+}
+
 data class Champion(
     val id: String,
     val apiId: String,
@@ -137,8 +144,14 @@ data class Champion(
     val burstScore: Int,
     val scalingScore: Int,
     val objectiveScore: Int,
-    val hasKnockUp: Boolean = false
-)
+    val hasKnockUp: Boolean = false,
+    val releaseStatus: ReleaseStatus = ReleaseStatus.LIVE,
+    val releaseNote: String? = null
+) {
+    val isUpcoming: Boolean
+        get() = releaseStatus == ReleaseStatus.UPCOMING_CONFIRMED ||
+            releaseStatus == ReleaseStatus.UPCOMING_WATCH
+}
 
 data class LiveChampionMeta(
     val championId: String,

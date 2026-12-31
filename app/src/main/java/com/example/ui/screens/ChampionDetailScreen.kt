@@ -50,6 +50,7 @@ import com.example.data.ItemCatalog
 import com.example.model.Champion
 import com.example.model.ChampionAbility
 import com.example.model.LiveChampionMeta
+import com.example.model.ReleaseStatus
 import com.example.ui.components.ChampionMonogramBadge
 import com.example.ui.components.DamagePill
 import com.example.ui.components.LanePill
@@ -164,25 +165,47 @@ fun ChampionDetailScreen(
                             }
                         }
 
-                        // Live Meta Telemetry Row
+                        if (champion.releaseStatus != ReleaseStatus.LIVE) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (champion.isUpcoming) MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.6f)
+                                else riftColors.sustainContainer.copy(alpha = 0.6f),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    ReleaseStatusBadge(status = champion.releaseStatus)
+                                    Text(
+                                        text = champion.releaseNote ?: "Wild Rift Roster Watch",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                        }
+
+                        // Live / Projected Meta Telemetry Row
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             TelemetryMetricTile(
-                                label = "Win Rate",
+                                label = if (champion.isUpcoming) "Proj. WR" else "Win Rate",
                                 value = String.format("%.1f%%", meta?.winRate ?: 50.5),
                                 accent = riftColors.sustain,
                                 modifier = Modifier.weight(1f)
                             )
                             TelemetryMetricTile(
-                                label = "Pick Rate",
+                                label = if (champion.isUpcoming) "Proj. PR" else "Pick Rate",
                                 value = String.format("%.1f%%", meta?.pickRate ?: 8.0),
                                 accent = MaterialTheme.colorScheme.secondary,
                                 modifier = Modifier.weight(1f)
                             )
                             TelemetryMetricTile(
-                                label = "Ban Rate",
+                                label = if (champion.isUpcoming) "Proj. BR" else "Ban Rate",
                                 value = String.format("%.1f%%", meta?.banRate ?: 4.0),
                                 accent = riftColors.physical,
                                 modifier = Modifier.weight(1f)
